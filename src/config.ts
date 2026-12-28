@@ -81,7 +81,7 @@ export const configSchema = z.object({
     defaultContainer: z.string(),
     defaultPageResourceType: z.string(),
     allowedComponentTypes: z.array(z.string()).min(1),
-    componentResourceTypes: z.record(z.string()),
+    componentResourceTypes: z.record(z.string(), z.string()),
     maxLimit: z.number().int().positive(),
     defaultLimit: z.number().int().positive(),
     timeoutMs: z.number().int().positive(),

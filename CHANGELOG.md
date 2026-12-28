@@ -13,6 +13,7 @@ Enterprise hardening for stdio use. Status remains pre-production until a live A
 - Discovery `site` must be a single slug. Template paths use configured sites/templates roots.
 - Catalog split by AEM domain. Package name is `aem-mcp-server`.
 - `getPageImages` walks `jcr:content` at `AEM_MAX_DEPTH` so nested `fileReference` values are found.
+- Upgrade `zod` to 4.6.7 (GHSA-mrhx-c7xc-m3w5) and apply non-breaking `npm audit fix` updates so CI passes `npm audit --audit-level=high`.
 
 ## 2.0.0
 

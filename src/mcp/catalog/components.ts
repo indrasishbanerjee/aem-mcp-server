@@ -16,7 +16,7 @@ export function componentTools(aem: AemConnector): CatalogTool[] {
         resourceType: z.string().min(1).optional(),
         name: z.string().optional(),
         parentPath: pathField.optional(),
-        properties: z.record(z.unknown()).optional()
+        properties: z.record(z.string(), z.unknown()).optional()
       },
       args =>
         aem.components.createComponent(
@@ -36,7 +36,7 @@ export function componentTools(aem: AemConnector): CatalogTool[] {
       'Update writable component properties via Sling POST. Optional ifMatch enforces last-modified concurrency.',
       {
         componentPath: pathField,
-        properties: z.record(z.unknown()),
+        properties: z.record(z.string(), z.unknown()),
         ifMatch: z.string().optional()
       },
       args =>
@@ -67,7 +67,7 @@ export function componentTools(aem: AemConnector): CatalogTool[] {
           .array(
             z.object({
               componentPath: pathField,
-              properties: z.record(z.unknown())
+              properties: z.record(z.string(), z.unknown())
             })
           )
           .min(1),

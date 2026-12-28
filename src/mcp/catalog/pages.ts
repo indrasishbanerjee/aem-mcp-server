@@ -65,7 +65,7 @@ export function pageTools(aem: AemConnector): CatalogTool[] {
         title: z.string().min(1),
         template: pathField,
         name: z.string().optional(),
-        properties: z.record(z.unknown()).optional()
+        properties: z.record(z.string(), z.unknown()).optional()
       },
       args =>
         aem.pages.createPage(

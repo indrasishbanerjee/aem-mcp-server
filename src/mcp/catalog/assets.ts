@@ -15,7 +15,7 @@ export function assetTools(aem: AemConnector): CatalogTool[] {
         fileName: z.string().min(1),
         fileContent: z.string().min(1),
         mimeType: z.string().optional(),
-        metadata: z.record(z.string()).optional()
+        metadata: z.record(z.string(), z.string()).optional()
       },
       args =>
         aem.assets.uploadAsset(
@@ -34,7 +34,7 @@ export function assetTools(aem: AemConnector): CatalogTool[] {
       'Update jcr:content/metadata on an existing asset. Binary replace is not supported.',
       {
         assetPath: pathField,
-        metadata: z.record(z.string())
+        metadata: z.record(z.string(), z.string())
       },
       args =>
         aem.assets.updateAsset(args as { assetPath: string; metadata?: Record<string, string> })
