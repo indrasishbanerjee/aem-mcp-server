@@ -1,6 +1,6 @@
 {
-  "name": "aem-mcp-agent",
-  "version": "2.0.0",
+  "name": "aem-mcp-server",
+  "version": "2.1.0",
   "description": "Standalone MCP server for Adobe Experience Manager 6.5 Author (stdio and optional Streamable HTTP)",
   "main": "dist/index.js",
   "type": "module",

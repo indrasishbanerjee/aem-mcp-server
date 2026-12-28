@@ -2,14 +2,16 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { AppConfig } from '../config.js';
 import type { AemConnector } from '../aem/connector.js';
+import type { Logger } from '../logger.js';
 import { createCatalog, runCatalogTool } from './catalog.js';
 import { requirePath } from '../aem/util.js';
+import { generateRequestId } from '../security/redact.js';
 
-export function createMcpServer(config: AppConfig, aem: AemConnector): McpServer {
+export function createMcpServer(config: AppConfig, aem: AemConnector, logger?: Logger): McpServer {
   const server = new McpServer(
     {
       name: 'aem-mcp-server',
-      version: '2.0.0'
+      version: '2.1.0'
     },
     {
       instructions: [
@@ -36,7 +38,10 @@ export function createMcpServer(config: AppConfig, aem: AemConnector): McpServer
       },
       async args =>
         runCatalogTool(tool, args as Record<string, unknown>, {
-          idempotency: aem.idempotency
+          idempotency: aem.idempotency,
+          logger,
+          config,
+          requestId: generateRequestId()
         })
     );
   }
@@ -49,8 +54,11 @@ export function createMcpServer(config: AppConfig, aem: AemConnector): McpServer
       description: 'Bounded JSON for an allowed page path'
     },
     async uri => {
-      const rawPath = `/${uri.pathname.replace(/^page\//, '')}`;
-      const pagePath = requirePath(decodeURIComponent(rawPath), config);
+      const parsed = new URL(uri.href);
+      const rawPath = decodeURIComponent(
+        parsed.pathname.replace(/^\/+/, '').replace(/^page\//, '')
+      );
+      const pagePath = requirePath(`/${rawPath}`, config);
       const result = await aem.pages.getPageContent(pagePath, 2);
       return {
         contents: [

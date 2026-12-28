@@ -27,10 +27,10 @@ module.exports = {
   coverageReporters: ['text', 'lcov'],
   coverageThreshold: {
     global: {
-      branches: 40,
-      functions: 45,
-      lines: 50,
-      statements: 50
+      branches: 65,
+      functions: 75,
+      lines: 75,
+      statements: 70
     }
   },
   setupFilesAfterEnv: ['<rootDir>/src/__tests__/setup.ts'],

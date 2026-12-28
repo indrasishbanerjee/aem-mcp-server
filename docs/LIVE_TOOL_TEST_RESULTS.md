@@ -1,5 +1,13 @@
 # Live MCP tool test results
 
+## 2.1.0 gate — 2026-12-27
+
+Local Author `http://localhost:4502` did not respond during this hardening pass. Live tests remain behind `AEM_INTEGRATION=1` and now include a throwaway lifecycle covering create page, image component, `getPageImages`, DAM upload/metadata, version restore, activate, and workflow suspend/resume/cancel.
+
+`getPageImages` previously returned empty on We.Retail home because the tree walk skipped `jcr:content` and used default depth 2. The walker now descends into `jcr:content` at `AEM_MAX_DEPTH`. That fix is covered by FakeAuthor tests. Re-run the live gate before any production-ready claim.
+
+
+
 ## Fix retest — 2026-09-14 (after P0/P1/P2)
 
 **Branch:** `cursor/aem-mcp-modernization-842e`  

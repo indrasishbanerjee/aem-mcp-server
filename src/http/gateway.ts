@@ -89,12 +89,12 @@ export function createApp(config: AppConfig, logger: Logger, aem: AemConnector):
     res.status(connected ? 200 : 503).json({
       status: connected ? 'healthy' : 'degraded',
       aem: { connected },
-      mcp: { transport: 'streamable-http', version: '2.0.0' }
+      mcp: { transport: 'streamable-http', version: '2.1.0' }
     });
   });
 
   app.post('/mcp', async (req, res) => {
-    const server = createMcpServer(config, aem);
+    const server = createMcpServer(config, aem, logger);
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,
@@ -140,7 +140,9 @@ export function createApp(config: AppConfig, logger: Logger, aem: AemConnector):
     }
     const result = await runCatalogTool(tool, req.body ?? {}, {
       idempotency: aem.idempotency,
-      logger
+      logger,
+      config,
+      requestId: (req as { requestId?: string }).requestId
     });
     const status = httpStatusForToolResult(result);
     res.status(status).json({
@@ -154,7 +156,7 @@ export function createApp(config: AppConfig, logger: Logger, aem: AemConnector):
   app.get('/', (_req, res) => {
     res.json({
       name: 'AEM MCP Server',
-      version: '2.0.0',
+      version: '2.1.0',
       status: 'pre-production',
       transports: ['stdio', 'streamable-http'],
       endpoints: {

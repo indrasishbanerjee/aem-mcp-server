@@ -13,13 +13,58 @@ function csv(value: string | undefined, fallback: string[]): string[] {
     .filter(Boolean);
 }
 
-function envInt(name: string, fallback: number): number {
-  const raw = process.env[name];
+function envInt(env: NodeJS.ProcessEnv, name: string, fallback: number): number {
+  const raw = env[name];
   if (!raw) {
     return fallback;
   }
   const parsed = Number.parseInt(raw, 10);
   return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function envFlag(env: NodeJS.ProcessEnv, name: string, fallback: boolean): boolean {
+  const raw = env[name];
+  if (raw === undefined || raw.trim() === '') {
+    return fallback;
+  }
+  return raw === 'true' || raw === '1';
+}
+
+/** Author base URL must be http(s) with a hostname and no embedded credentials. */
+export function assertAemHost(raw: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new AemError({
+      code: AEM_ERROR_CODES.INVALID_PARAMETERS,
+      message: 'AEM_HOST must be an http or https URL',
+      statusCode: 500
+    });
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new AemError({
+      code: AEM_ERROR_CODES.INVALID_PARAMETERS,
+      message: 'AEM_HOST must use http or https',
+      statusCode: 500
+    });
+  }
+  if (!parsed.hostname) {
+    throw new AemError({
+      code: AEM_ERROR_CODES.INVALID_PARAMETERS,
+      message: 'AEM_HOST must include a hostname',
+      statusCode: 500
+    });
+  }
+  if (parsed.username || parsed.password) {
+    throw new AemError({
+      code: AEM_ERROR_CODES.INVALID_PARAMETERS,
+      message:
+        'AEM_HOST must not include credentials; use AEM_SERVICE_USER and AEM_SERVICE_PASSWORD',
+      statusCode: 500
+    });
+  }
+  return raw.replace(/\/+$/, '');
 }
 
 export const configSchema = z.object({
@@ -42,7 +87,11 @@ export const configSchema = z.object({
     timeoutMs: z.number().int().positive(),
     maxDepth: z.number().int().positive(),
     maxUploadBytes: z.number().int().positive(),
-    maxConcurrentWrites: z.number().int().positive()
+    maxConcurrentWrites: z.number().int().positive(),
+    allowWrites: z.boolean(),
+    allowReplication: z.boolean(),
+    allowDestructive: z.boolean(),
+    allowedQueryTypes: z.array(z.string()).min(1)
   }),
   http: z.object({
     enabled: z.boolean(),
@@ -124,6 +173,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       statusCode: 500
     });
   }
+  const normalizedHost = assertAemHost(aemHost);
   if (isProd && (aemUser === 'admin' || aemPassword === 'admin')) {
     throw new AemError({
       code: AEM_ERROR_CODES.AUTHENTICATION_FAILED,
@@ -132,7 +182,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     });
   }
 
-  const httpEnabled = env.HTTP_ENABLED !== 'false';
+  const httpEnabled = env.HTTP_ENABLED === 'true';
+  const mutationDefault = !isProd;
   const apiKey = env.MCP_API_KEY;
   const mcpUser = env.MCP_USERNAME;
   const mcpPassword = env.MCP_PASSWORD;
@@ -164,7 +215,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const parsed = configSchema.parse({
     nodeEnv,
     aem: {
-      host: aemHost,
+      host: normalizedHost,
       username: aemUser,
       password: aemPassword,
       sitesRoot: env.AEM_SITES_ROOT || '/content',
@@ -180,21 +231,25 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
         env.AEM_COMPONENT_RESOURCE_TYPES,
         allowedComponentTypes
       ),
-      maxLimit: envInt('AEM_QUERY_MAX_LIMIT', 100),
-      defaultLimit: envInt('AEM_QUERY_DEFAULT_LIMIT', 20),
-      timeoutMs: envInt('AEM_QUERY_TIMEOUT', 30000),
-      maxDepth: envInt('AEM_MAX_DEPTH', 5),
-      maxUploadBytes: envInt('AEM_MAX_UPLOAD_BYTES', 25 * 1024 * 1024),
-      maxConcurrentWrites: envInt('AEM_MAX_CONCURRENT_WRITES', 4)
+      maxLimit: envInt(env, 'AEM_QUERY_MAX_LIMIT', 100),
+      defaultLimit: envInt(env, 'AEM_QUERY_DEFAULT_LIMIT', 20),
+      timeoutMs: envInt(env, 'AEM_QUERY_TIMEOUT', 30000),
+      maxDepth: envInt(env, 'AEM_MAX_DEPTH', 5),
+      maxUploadBytes: envInt(env, 'AEM_MAX_UPLOAD_BYTES', 25 * 1024 * 1024),
+      maxConcurrentWrites: envInt(env, 'AEM_MAX_CONCURRENT_WRITES', 4),
+      allowWrites: envFlag(env, 'AEM_ALLOW_WRITES', mutationDefault),
+      allowReplication: envFlag(env, 'AEM_ALLOW_REPLICATION', mutationDefault),
+      allowDestructive: envFlag(env, 'AEM_ALLOW_DESTRUCTIVE', mutationDefault),
+      allowedQueryTypes: csv(env.AEM_QUERY_TYPES, ['cq:Page', 'dam:Asset', 'cq:Template'])
     },
     http: {
       enabled: httpEnabled,
       host: env.HOST || '127.0.0.1',
-      port: envInt('GATEWAY_PORT', 3001),
+      port: envInt(env, 'GATEWAY_PORT', 3001),
       corsOrigins: csv(env.CORS_ORIGINS, []),
       allowedHosts: csv(env.ALLOWED_HOSTS, ['127.0.0.1', 'localhost']),
-      rateLimitWindowMs: envInt('RATE_LIMIT_WINDOW_MS', 900000),
-      rateLimitMax: envInt('RATE_LIMIT_MAX_REQUESTS', 100),
+      rateLimitWindowMs: envInt(env, 'RATE_LIMIT_WINDOW_MS', 900000),
+      rateLimitMax: envInt(env, 'RATE_LIMIT_MAX_REQUESTS', 100),
       username: mcpUser,
       password: mcpPassword,
       apiKey

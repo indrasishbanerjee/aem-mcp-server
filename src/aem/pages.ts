@@ -19,8 +19,10 @@ export class PageOperations {
   ) {}
 
   /**
-   * Create a cq:Page via POST /bin/wcmcommand. Extra properties are applied only as
-   * additional safe Sling fields and cannot overwrite cmd, parentPath, title, label, or template.
+   * Create a cq:Page via POST /bin/wcmcommand.
+   * WCM CreatePage applies the template and writes jcr:content. A raw Sling POST
+   * can create a cq:Page without that content node. Paths must be inside allowed roots.
+   * Extra properties cannot overwrite cmd, parentPath, title, label, or template.
    */
   async createPage(input: {
     parentPath: string;
@@ -62,6 +64,10 @@ export class PageOperations {
     return ok('createPage', { pagePath, title: input.title, templateUsed: template });
   }
 
+  /**
+   * Delete a page via POST /bin/wcmcommand cmd=deletePage.
+   * Catalog callers must pass confirmPath. Missing pages fail closed from Author.
+   */
   async deletePage(input: {
     pagePath: string;
     force?: boolean;
@@ -75,6 +81,11 @@ export class PageOperations {
     return ok('deletePage', { deletedPath: pagePath });
   }
 
+  /**
+   * List cq:Page nodes with GET /bin/querybuilder.json.
+   * QueryBuilder is used instead of a tree walk so guessTotal/more stay bounded.
+   * Hits are mapped; p.hits=full is not requested.
+   */
   async listPages(input: { siteRoot?: string; depth?: number; limit?: number }): Promise<
     SuccessEnvelope<{
       siteRoot: string;
@@ -91,9 +102,10 @@ export class PageOperations {
         path: siteRoot,
         type: 'cq:Page',
         'p.limit': limit,
-        'p.hits': 'full',
         'p.guessTotal': 'true',
-        'p.nodedepth': Math.min(depth, 2)
+        'p.nodedepth': Math.min(depth, 2),
+        'p.properties':
+          'jcr:path jcr:content/jcr:title jcr:content/cq:template jcr:content/cq:lastModified jcr:content/sling:resourceType'
       })
     );
     const hits = Array.isArray(data.hits) ? (data.hits as Array<Record<string, unknown>>) : [];
@@ -117,6 +129,10 @@ export class PageOperations {
     });
   }
 
+  /**
+   * Read jcr:content via GET {page}/jcr:content.json.
+   * Bare .json is depth 0 on AEM 6.5, which is enough for page properties.
+   */
   async getPageProperties(
     pagePathRaw: string
   ): Promise<SuccessEnvelope<{ pagePath: string; properties: Record<string, unknown> }>> {
@@ -139,6 +155,11 @@ export class PageOperations {
     });
   }
 
+  /**
+   * Read a bounded page tree via GET {page}.{depth}.json.
+   * Numeric selectors are required: :depth query params are ignored by GetServlet.
+   * Infinity JSON is not used.
+   */
   async getPageContent(
     pagePathRaw: string,
     depth?: number
@@ -149,6 +170,10 @@ export class PageOperations {
     return ok('getPageContent', { pagePath, content: sanitizeTree(content) });
   }
 
+  /**
+   * Extract title/text/description from a bounded {page}.{depth}.json tree.
+   * This avoids infinity JSON while still covering nested components.
+   */
   async getAllTextContent(
     pagePathRaw: string
   ): Promise<SuccessEnvelope<{ pagePath: string; textContent: Array<Record<string, unknown>> }>> {
@@ -170,13 +195,15 @@ export class PageOperations {
     return ok('getAllTextContent', { pagePath, textContent });
   }
 
+  /**
+   * Walk a bounded page tree and collect fileReference/src.
+   * Core Image stores the DAM path on fileReference under jcr:content.
+   */
   async getPageImages(
     pagePathRaw: string
   ): Promise<SuccessEnvelope<{ pagePath: string; images: Array<Record<string, unknown>> }>> {
     const pagePath = requirePath(pagePathRaw, this.config);
-    const content = asRecord(
-      await this.client.getJson(pagePath, clampDepth(undefined, this.config))
-    );
+    const content = asRecord(await this.client.getJson(pagePath, this.config.aem.maxDepth));
     const images: Array<Record<string, unknown>> = [];
     walk(content, 'jcr:content', (node, path) => {
       if (node.fileReference || node.src) {
@@ -192,6 +219,11 @@ export class PageOperations {
     return ok('getPageImages', { pagePath, images });
   }
 
+  /**
+   * Replicate one path with POST /bin/replicate.json cmd=Activate.
+   * Tree activation is rejected: deep=true is not Manage Publication.
+   * Visible agent/queue failures fail closed; missing queue details return a warning.
+   */
   async activatePage(input: {
     pagePath: string;
     activateTree?: boolean;
@@ -315,7 +347,12 @@ function walk(
 ): void {
   visit(node, path);
   for (const [key, value] of Object.entries(node)) {
-    if (systemKey(key) || !value || typeof value !== 'object' || Array.isArray(value)) {
+    if (
+      (systemKey(key) && key !== 'jcr:content') ||
+      !value ||
+      typeof value !== 'object' ||
+      Array.isArray(value)
+    ) {
       continue;
     }
     walk(value as Record<string, unknown>, `${path}/${key}`, visit);

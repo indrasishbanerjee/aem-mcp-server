@@ -5,8 +5,10 @@ import type { AemHttpClient } from './client.js';
 import {
   asRecord,
   clampLimit,
+  mapQueryHit,
   ok,
   requirePath,
+  requireVersionName,
   slingCollection,
   type SuccessEnvelope
 } from './util.js';
@@ -20,6 +22,11 @@ export class WorkflowOperations {
     private readonly config: AppConfig
   ) {}
 
+  /**
+   * Start a workflow with POST /etc/workflow/instances.
+   * Required form fields are model, payloadType=JCR_PATH, and payload.
+   * Optional comment is sent as startComment, which is the 6.5 HTTP field name.
+   */
   async startWorkflow(input: {
     model: string;
     payloadPath: string;
@@ -31,12 +38,16 @@ export class WorkflowOperations {
     const payloadPath = requirePath(input.payloadPath, this.config);
     const model = requireWorkflowModelPath(input.model);
     await this.client.getJson(payloadPath, 0);
-    const posted = await this.client.postFormResult('/etc/workflow/instances', {
+    const fields: Record<string, string> = {
       model,
       payloadType: 'JCR_PATH',
       payload: payloadPath,
       workflowTitle: input.title || `MCP ${payloadPath}`
-    });
+    };
+    if (input.comment) {
+      fields.startComment = input.comment;
+    }
+    const posted = await this.client.postFormResult('/etc/workflow/instances', fields);
     return ok('startWorkflow', {
       model,
       payloadPath,
@@ -63,28 +74,31 @@ export class WorkflowOperations {
         '1_property': 'status',
         '1_property.value': 'RUNNING',
         'p.limit': clampLimit(limit, this.config),
-        'p.guessTotal': true,
-        'p.hits': 'full'
+        'p.guessTotal': true
       })
     );
+    const hits = Array.isArray(data.hits) ? data.hits : [];
     return ok('listActiveWorkflows', {
-      workflows: Array.isArray(data.hits) ? data.hits : [],
+      workflows: hits.map(mapQueryHit),
       more: Boolean(data.more)
     });
   }
 
   async cancelWorkflow(
     workflowId: string,
-    _reason?: string
+    reason?: string
   ): Promise<SuccessEnvelope<{ workflowId: string; status: string }>> {
     const path = workflowInstancePath(workflowId);
-    await this.client.postForm(path, { state: 'ABORTED' });
+    const fields: Record<string, string> = { state: 'ABORTED' };
+    if (reason) {
+      fields.terminateComment = reason;
+    }
+    await this.client.postForm(path, fields);
     return ok('cancelWorkflow', { workflowId: path, status: 'ABORTED' });
   }
 
   async suspendWorkflow(
-    workflowId: string,
-    _reason?: string
+    workflowId: string
   ): Promise<SuccessEnvelope<{ workflowId: string; status: string }>> {
     const path = workflowInstancePath(workflowId);
     await this.client.postForm(path, { state: 'SUSPENDED' });
@@ -157,17 +171,22 @@ export class VersionOperations {
     return ok('createVersion', { path, label });
   }
 
+  /**
+   * Restore a version via POST /bin/wcmcommand cmd=restoreVersion.
+   * versionName must be a JCR-safe token. Catalog callers must pass confirmPath.
+   */
   async restoreVersion(
     pathRaw: string,
     versionName: string
   ): Promise<SuccessEnvelope<{ path: string; versionName: string }>> {
     const path = requirePath(pathRaw, this.config);
+    const version = requireVersionName(versionName);
     await this.client.postForm('/bin/wcmcommand', {
       cmd: 'restoreVersion',
       path,
-      version: versionName
+      version
     });
-    return ok('restoreVersion', { path, versionName });
+    return ok('restoreVersion', { path, versionName: version });
   }
 }
 

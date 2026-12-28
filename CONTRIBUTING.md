@@ -179,13 +179,13 @@ src/
 npm test
 
 # Run tests in watch mode
-npm run test:watch
+npm test
 
 # Run tests with coverage
 npm run test:coverage
 
 # Run specific test file
-npm test -- page-operations.test.ts
+npm test -- src/__tests__/aem-contracts.test.ts
 ```
 
 ### Writing Tests

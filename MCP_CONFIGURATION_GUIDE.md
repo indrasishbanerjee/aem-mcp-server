@@ -1,6 +1,6 @@
 # MCP client configuration
 
-Stdio is the supported IDE transport. HTTP is optional and uses API key or Basic auth. OAuth is not implemented.
+Stdio is the supported IDE transport. It needs only `AEM_HOST`, `AEM_SERVICE_USER`, and `AEM_SERVICE_PASSWORD`. HTTP is lab-only, defaults off, and uses API key or Basic auth. OAuth is not implemented.
 
 ```json
 {

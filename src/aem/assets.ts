@@ -2,7 +2,7 @@ import type { AppConfig } from '../config.js';
 import { AEM_ERROR_CODES, AemError } from '../errors.js';
 import { assertSafeSlingFieldName } from '../security/sling-fields.js';
 import type { AemHttpClient } from './client.js';
-import { asRecord, ok, requirePath, type SuccessEnvelope } from './util.js';
+import { asRecord, ok, requireDamPath, type SuccessEnvelope } from './util.js';
 
 const ALLOWED_MIME_TYPES = new Set([
   'image/jpeg',
@@ -40,6 +40,11 @@ export class AssetOperations {
     private readonly config: AppConfig
   ) {}
 
+  /**
+   * Upload a DAM asset with multipart POST to {parent}.createasset.html.
+   * createasset.html is the 6.5 DAM create servlet; a raw nt:file POST skips asset processing.
+   * Paths are restricted to the assets root. MIME types are allowlisted.
+   */
   async uploadAsset(input: {
     parentPath: string;
     fileName: string;
@@ -47,7 +52,7 @@ export class AssetOperations {
     mimeType?: string;
     metadata?: Record<string, string>;
   }): Promise<SuccessEnvelope<{ assetPath: string; fileName: string }>> {
-    const parentPath = requirePath(input.parentPath, this.config);
+    const parentPath = requireDamPath(input.parentPath, this.config);
     if (!/^[A-Za-z0-9._-]+$/.test(input.fileName)) {
       throw new AemError({
         code: AEM_ERROR_CODES.INVALID_PARAMETERS,
@@ -80,7 +85,7 @@ export class AssetOperations {
     assetPath: string;
     metadata?: Record<string, string>;
   }): Promise<SuccessEnvelope<{ assetPath: string }>> {
-    const assetPath = requirePath(input.assetPath, this.config);
+    const assetPath = requireDamPath(input.assetPath, this.config);
     if (!input.metadata || Object.keys(input.metadata).length === 0) {
       throw new AemError({
         code: AEM_ERROR_CODES.INVALID_PARAMETERS,
@@ -95,15 +100,19 @@ export class AssetOperations {
   async deleteAsset(input: {
     assetPath: string;
   }): Promise<SuccessEnvelope<{ deletedPath: string }>> {
-    const assetPath = requirePath(input.assetPath, this.config);
+    const assetPath = requireDamPath(input.assetPath, this.config);
     await this.client.postForm(assetPath, { ':operation': 'delete' });
     return ok('deleteAsset', { deletedPath: assetPath });
   }
 
+  /**
+   * Read DAM metadata via GET {asset}/jcr:content/metadata.json.
+   * The path must be under the assets root. Absolute URLs never reach Axios.
+   */
   async getAssetMetadata(
     assetPathRaw: string
   ): Promise<SuccessEnvelope<{ assetPath: string; metadata: Record<string, unknown> }>> {
-    const assetPath = requirePath(assetPathRaw, this.config);
+    const assetPath = requireDamPath(assetPathRaw, this.config);
     const data = asRecord(await this.client.get(`${assetPath}/jcr:content/metadata.json`));
     return ok('getAssetMetadata', { assetPath, metadata: data });
   }

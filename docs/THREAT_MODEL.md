@@ -27,11 +27,11 @@ The LLM and any MCP client are **untrusted**. They can call every enabled tool w
 | QueryBuilder injection | Predicate allowlist; path clamp; limit clamp |
 | CSRF bypass | Granite token required; fail closed after one retry |
 | Binary exfil via logs | Redaction of secrets, cookies, fileContent, large strings |
-| SSRF / host confusion | `ALLOWED_HOSTS` / Origin checks; AEM host from config only |
+| SSRF / host confusion | Caller paths are canonical JCR paths under allowed roots. `AemHttpClient` accepts only Author-relative paths, sets Axios `allowAbsoluteUrls: false` and `maxRedirects: 0`, and never follows redirects. Inbound `ALLOWED_HOSTS` / Origin checks protect the optional HTTP gateway; they are not the outbound SSRF control. DAM tools are further restricted to `AEM_ASSETS_ROOT`. |
 | Tree publish accidents | `activateTree` / `deep` rejected |
 | Fake rollback | Bulk updates report per-item state only |
 | Supply chain | Lockfile required; `npm audit` in CI; unused AI SDKs removed |
-| LLM over-broad writes | Component-type and writable-property allowlists; optional `ifMatch` |
+| LLM over-broad writes | Component-type and writable-property allowlists; optional `ifMatch`; mutation flags; `confirmPath` on destructive tools; redacted `tool.audit` events |
 
 ## Residual risk
 

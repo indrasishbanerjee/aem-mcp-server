@@ -31,6 +31,10 @@ export function makeConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       maxDepth: 5,
       maxUploadBytes: 1024 * 1024,
       maxConcurrentWrites: 2,
+      allowWrites: true,
+      allowReplication: true,
+      allowDestructive: true,
+      allowedQueryTypes: ['cq:Page', 'dam:Asset', 'cq:Template'],
       ...(overrides.aem ?? {})
     },
     http: {
@@ -129,6 +133,10 @@ export class FakeAuthor {
       'sling:resourceType': 'core/wcm/components/text/v2/text',
       'cq:lastModified': '2024-01-01T00:00:00.000Z',
       text: 'Hello'
+    });
+    this.resources.set('/content/dam/mysite/logo.png/jcr:content/metadata', {
+      'dc:title': 'Logo',
+      'dc:format': 'image/png'
     });
   }
 

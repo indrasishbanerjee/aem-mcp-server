@@ -60,4 +60,49 @@ describe('loadConfig', () => {
     expect(config.aem.username).toBe('mcp-technical');
     expect(config.aem.defaultPageResourceType).toContain('core/wcm/components/page');
   });
+
+  it('loads stdio configuration without HTTP credentials', () => {
+    const config = loadConfig(baseEnv());
+    expect(config.http.enabled).toBe(false);
+    expect(config.aem.username).toBe('mcp-technical');
+  });
+
+  it('defaults HTTP off when HTTP_ENABLED is unset', () => {
+    const config = loadConfig(
+      baseEnv({
+        HTTP_ENABLED: undefined
+      })
+    );
+    expect(config.http.enabled).toBe(false);
+  });
+
+  it('rejects AEM_HOST values that embed credentials or use a non-http scheme', () => {
+    expect(() => loadConfig(baseEnv({ AEM_HOST: 'http://admin:secret@localhost:4502' }))).toThrow(
+      expect.objectContaining({ code: AEM_ERROR_CODES.INVALID_PARAMETERS })
+    );
+    expect(() => loadConfig(baseEnv({ AEM_HOST: 'ftp://localhost:4502' }))).toThrow(
+      expect.objectContaining({ code: AEM_ERROR_CODES.INVALID_PARAMETERS })
+    );
+  });
+
+  it('defaults mutation flags off in production', () => {
+    const config = loadConfig(baseEnv({ NODE_ENV: 'production' }));
+    expect(config.aem.allowWrites).toBe(false);
+    expect(config.aem.allowReplication).toBe(false);
+    expect(config.aem.allowDestructive).toBe(false);
+  });
+
+  it('enables production mutations only when flags are explicit', () => {
+    const config = loadConfig(
+      baseEnv({
+        NODE_ENV: 'production',
+        AEM_ALLOW_WRITES: 'true',
+        AEM_ALLOW_REPLICATION: 'true',
+        AEM_ALLOW_DESTRUCTIVE: 'true'
+      })
+    );
+    expect(config.aem.allowWrites).toBe(true);
+    expect(config.aem.allowReplication).toBe(true);
+    expect(config.aem.allowDestructive).toBe(true);
+  });
 });

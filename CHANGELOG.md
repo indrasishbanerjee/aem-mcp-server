@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.1.0
+
+Enterprise hardening for stdio use. Status remains pre-production until a live Author gate is recorded.
+
+- Close the remaining issue #3 SSRF gap: Author-relative client paths, Axios absolute URLs disabled, redirects disabled, DAM tools limited to `AEM_ASSETS_ROOT`, PoC regression tests.
+- `HTTP_ENABLED` defaults to false. Documented stdio setup needs only AEM credentials. `AEM_HOST` must be http(s) without embedded credentials.
+- Mutation flags `AEM_ALLOW_WRITES`, `AEM_ALLOW_REPLICATION`, and `AEM_ALLOW_DESTRUCTIVE` fail closed in production. Destructive tools require `confirmPath`.
+- Every catalog tool call emits a redacted `tool.audit` event, including stdio.
+- QueryBuilder `type` is allowlisted. Search hits are mapped; `p.hits=full` is not accepted from callers.
+- `restoreVersion` validates `versionName`. Workflow start sends `startComment`. Cancel sends `terminateComment`.
+- Discovery `site` must be a single slug. Template paths use configured sites/templates roots.
+- Catalog split by AEM domain. Package name is `aem-mcp-server`.
+- `getPageImages` walks `jcr:content` at `AEM_MAX_DEPTH` so nested `fileReference` values are found.
+
 ## 2.0.0
 
 Security hardening for the standalone AEM 6.5 MCP server.
