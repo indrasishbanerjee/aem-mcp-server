@@ -14,3 +14,9 @@ logs/
 tmp/
 temp/
 .cursor/
+.kiro/
+.tmp-live-*.mjs
+README-ENHANCED.md
+IMPLEMENTATION_SUMMARY.md
+MOCK_IMPLEMENTATIONS_FIXED.md
+

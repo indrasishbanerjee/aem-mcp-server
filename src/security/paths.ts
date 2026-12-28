@@ -78,6 +78,111 @@ export function assertAllowedPath(raw: string, policy: PathPolicy): string {
   return path;
 }
 
+/**
+ * Author-relative HTTP request paths the AEM client may call.
+ * JCR content roots are not enough: CSRF, QueryBuilder, WCM, and workflow
+ * servlets live outside `/content`.
+ */
+const AEM_REQUEST_ROOTS = [
+  '/content',
+  '/conf',
+  '/bin',
+  '/libs/granite/csrf',
+  '/var/workflow',
+  '/etc/workflow'
+];
+
+/**
+ * Reject absolute URLs, protocol-relative URLs, and traversal before Axios
+ * combines the path with `baseURL`. Axios `baseURL` is not a security boundary:
+ * an absolute or `//host` value can override it unless the client pins the path.
+ */
+export function assertAemRequestPath(raw: string): string {
+  if (!raw || typeof raw !== 'string') {
+    throw new AemError({
+      code: AEM_ERROR_CODES.INVALID_PATH,
+      message: 'AEM request path is required',
+      statusCode: 400
+    });
+  }
+  const trimmed = raw.trim();
+  if (
+    trimmed.startsWith('//') ||
+    /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed) ||
+    trimmed.includes('\\') ||
+    trimmed.includes('@') ||
+    /\s/.test(trimmed)
+  ) {
+    throw new AemError({
+      code: AEM_ERROR_CODES.INVALID_PATH,
+      message: 'AEM request path must be an Author-relative path, not a URL',
+      statusCode: 400,
+      details: { path: raw }
+    });
+  }
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//')) {
+    throw new AemError({
+      code: AEM_ERROR_CODES.INVALID_PATH,
+      message: 'AEM request path must start with a single /',
+      statusCode: 400,
+      details: { path: raw }
+    });
+  }
+  let resolved: URL;
+  try {
+    resolved = new URL(trimmed, 'http://aem.invalid');
+  } catch {
+    throw new AemError({
+      code: AEM_ERROR_CODES.INVALID_PATH,
+      message: 'AEM request path is not a valid URL path',
+      statusCode: 400,
+      details: { path: raw }
+    });
+  }
+  if (resolved.origin !== 'http://aem.invalid' || resolved.username || resolved.password) {
+    throw new AemError({
+      code: AEM_ERROR_CODES.INVALID_PATH,
+      message: 'AEM request path resolved off the configured Author host',
+      statusCode: 400,
+      details: { path: raw }
+    });
+  }
+  const pathname = resolved.pathname;
+  if (pathname.includes('..') || pathname.includes('\\')) {
+    throw new AemError({
+      code: AEM_ERROR_CODES.INVALID_PATH,
+      message: 'Path traversal is not allowed',
+      statusCode: 400,
+      details: { path: raw }
+    });
+  }
+  const allowed = AEM_REQUEST_ROOTS.some(root => matchesAuthorRoot(root, pathname));
+  if (!allowed) {
+    throw new AemError({
+      code: AEM_ERROR_CODES.INVALID_PATH,
+      message: `AEM request path '${pathname}' is outside Author HTTP roots`,
+      statusCode: 400,
+      details: { path: pathname, allowedRoots: AEM_REQUEST_ROOTS }
+    });
+  }
+  return `${pathname}${resolved.search}`;
+}
+
+/** `/content.2.json` is the Sling selector form of the `/content` root. */
+function matchesAuthorRoot(root: string, pathname: string): boolean {
+  if (isPrefix(root, pathname)) {
+    return true;
+  }
+  if (pathname === `${root}.json`) {
+    return true;
+  }
+  return new RegExp(`^${escapeRegExp(root)}\\.\\d+\\.json$`).test(pathname);
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 export function pageNameFromTitle(title: string, fallback?: string): string {
   if (fallback && /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(fallback)) {
     return fallback;

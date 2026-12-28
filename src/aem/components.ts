@@ -10,6 +10,11 @@ export class ComponentOperations {
     private readonly config: AppConfig
   ) {}
 
+  /**
+   * Create an nt:unstructured component with Sling POST to the page container.
+   * resourceType is forced from the allowlist so callers cannot point at arbitrary apps.
+   * parentPath must stay under the page jcr:content tree.
+   */
   async createComponent(input: {
     pagePath: string;
     componentType: string;
@@ -64,6 +69,10 @@ export class ComponentOperations {
     return ok('createComponent', { componentPath, resourceType });
   }
 
+  /**
+   * Update writable properties with Sling POST to the component path.
+   * Optional ifMatch compares cq:lastModified and fails with CONFLICT on drift.
+   */
   async updateComponent(input: {
     componentPath: string;
     properties: Record<string, unknown>;

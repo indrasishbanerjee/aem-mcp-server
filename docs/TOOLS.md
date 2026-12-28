@@ -46,7 +46,7 @@ Generated from the typed catalog in `src/mcp/catalog.ts`. Annotations are UX hin
 | createVersion | write | no | no | no | yes |
 | restoreVersion | destructive | no | yes | no | yes |
 
-Write and destructive tools accept optional `idempotencyKey` (replay of the same key returns the cached result for 15 minutes in-process). `updateComponent` also accepts `ifMatch` (AEM `cq:lastModified`).
+Write and destructive tools accept optional `idempotencyKey` (replay of the same key returns the cached result for 15 minutes in-process). Destructive tools also require `confirmPath` equal to the target path. `updateComponent` also accepts `ifMatch` (AEM `cq:lastModified`). Writes require `AEM_ALLOW_WRITES`; activate/deactivate require `AEM_ALLOW_REPLICATION`; delete/restore require `AEM_ALLOW_DESTRUCTIVE`.
 
 ## Disabled (not registered)
 

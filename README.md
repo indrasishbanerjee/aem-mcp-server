@@ -14,8 +14,8 @@ AEMaaCS is a different product: see [aemaacs-mcp-server](https://github.com/indr
 
 ## What this is
 
-- MCP **stdio** for IDE clients (primary).
-- Optional MCP **Streamable HTTP** (`POST /mcp`) with API key or HTTP Basic. **OAuth is out of scope.**
+- MCP **stdio** for IDE clients (primary production transport).
+- Optional MCP **Streamable HTTP** (`POST /mcp`) is **lab-only**. Enable it only with `HTTP_ENABLED=true` plus API key or HTTP Basic. **OAuth is out of scope.**
 - One typed tool catalog driving both transports.
 - Documented AEM 6.5 HTTP only: Granite CSRF, `/bin/wcmcommand`, `/bin/replicate.json`, QueryBuilder, Assets `createasset.html`, Workflow REST.
 
@@ -60,7 +60,9 @@ Cursor / Claude desktop config:
 }
 ```
 
-## Optional HTTP gateway
+## Optional HTTP gateway (lab only)
+
+HTTP stays off unless you set `HTTP_ENABLED=true`. Do not expose it as a production IdP or multi-tenant endpoint.
 
 ```bash
 export MCP_API_KEY=replace-me
@@ -92,7 +94,7 @@ MCP client → stdio or Streamable HTTP → typed tool catalog
   → validation / path policy / audit → AEM 6.5 HTTP adapter → Author
 ```
 
-Details: [capability matrix](docs/CAPABILITY_MATRIX.md), [tool reference](docs/TOOLS.md), [operations](docs/OPERATIONS.md), [threat model](docs/THREAT_MODEL.md), [1.x migration](docs/MIGRATION.md).
+Details: [capability matrix](docs/CAPABILITY_MATRIX.md), [tool reference](docs/TOOLS.md), [operations](docs/OPERATIONS.md), [threat model](docs/THREAT_MODEL.md), [AEM developer guide](docs/AEM_DEVELOPER_GUIDE.md), [1.x migration](docs/MIGRATION.md).
 
 ## Development
 

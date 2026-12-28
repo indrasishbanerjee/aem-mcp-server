@@ -1,6 +1,14 @@
 import type { AppConfig } from '../config.js';
+import { AEM_ERROR_CODES, AemError } from '../errors.js';
 import type { AemHttpClient } from './client.js';
-import { asRecord, ok, requirePath, systemKey, type SuccessEnvelope } from './util.js';
+import {
+  asRecord,
+  ok,
+  requirePath,
+  requireSiteSlug,
+  systemKey,
+  type SuccessEnvelope
+} from './util.js';
 
 export class DiscoveryOperations {
   constructor(
@@ -33,7 +41,8 @@ export class DiscoveryOperations {
   async fetchLanguageMasters(
     site: string
   ): Promise<SuccessEnvelope<{ site: string; languageMasters: Array<Record<string, unknown>> }>> {
-    const sitePath = requirePath(`${this.config.aem.sitesRoot}/${site}`, this.config);
+    const slug = requireSiteSlug(site);
+    const sitePath = requirePath(`${this.config.aem.sitesRoot}/${slug}`, this.config);
     const data = asRecord(await this.client.getJson(sitePath, 2));
     const languageMasters: Array<Record<string, unknown>> = [];
     for (const [key, value] of Object.entries(data)) {
@@ -56,6 +65,7 @@ export class DiscoveryOperations {
     site: string,
     languageMasterPath: string
   ): Promise<SuccessEnvelope<{ availableLocales: Array<Record<string, unknown>> }>> {
+    requireSiteSlug(site);
     const path = requirePath(languageMasterPath, this.config);
     const data = asRecord(await this.client.getJson(path, 2));
     const availableLocales: Array<Record<string, unknown>> = [];
@@ -96,11 +106,15 @@ export class DiscoveryOperations {
     return ok('listChildren', { children });
   }
 
+  /**
+   * List editable templates via GET {templatesRoot}/.../settings/wcm/templates.2.json.
+   * The conf path is derived from configured sitesRoot/templatesRoot, not a hardcoded /content rewrite.
+   */
   async getTemplates(
     sitePathRaw?: string
   ): Promise<SuccessEnvelope<{ templates: Array<Record<string, unknown>>; source: string }>> {
     const constructed = sitePathRaw
-      ? `/conf${requirePath(sitePathRaw, this.config).replace(/^\/content/, '')}/settings/wcm/templates`
+      ? templateRootForSite(requirePath(sitePathRaw, this.config), this.config)
       : `${this.config.aem.templatesRoot}/global/settings/wcm/templates`;
     const templatesPath = requirePath(constructed, this.config);
     const data = asRecord(await this.client.getJson(templatesPath, 2));
@@ -145,4 +159,18 @@ export class DiscoveryOperations {
     const data = asRecord(await this.client.get('/libs/granite/csrf/token.json'));
     return Boolean(data.token) || Object.keys(data).length > 0;
   }
+}
+
+/** Editable templates live under {templatesRoot}/{site-relative}/settings/wcm/templates. */
+function templateRootForSite(sitePath: string, config: AppConfig): string {
+  const sitesRoot = config.aem.sitesRoot.replace(/\/+$/, '');
+  if (sitePath !== sitesRoot && !sitePath.startsWith(`${sitesRoot}/`)) {
+    throw new AemError({
+      code: AEM_ERROR_CODES.INVALID_PATH,
+      message: `Site path '${sitePath}' is outside sites root '${sitesRoot}'`,
+      statusCode: 400
+    });
+  }
+  const relative = sitePath === sitesRoot ? '' : sitePath.slice(sitesRoot.length);
+  return `${config.aem.templatesRoot.replace(/\/+$/, '')}${relative}/settings/wcm/templates`;
 }

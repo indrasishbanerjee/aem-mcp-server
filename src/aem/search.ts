@@ -3,7 +3,15 @@ import { AEM_ERROR_CODES, AemError } from '../errors.js';
 import { isPrefix } from '../security/paths.js';
 import { pathPolicy } from '../config.js';
 import type { AemHttpClient } from './client.js';
-import { asRecord, clampLimit, ok, requirePath, type SuccessEnvelope } from './util.js';
+import {
+  asRecord,
+  clampLimit,
+  mapQueryHit,
+  ok,
+  requirePath,
+  type QueryHit,
+  type SuccessEnvelope
+} from './util.js';
 
 const ALLOWED_PREDICATES = new Set([
   'path',
@@ -12,7 +20,6 @@ const ALLOWED_PREDICATES = new Set([
   'p.limit',
   'p.offset',
   'p.guessTotal',
-  'p.hits',
   'orderby',
   'orderby.sort',
   '1_property',
@@ -28,9 +35,14 @@ export class SearchOperations {
     private readonly config: AppConfig
   ) {}
 
+  /**
+   * QueryBuilder search against /bin/querybuilder.json.
+   * Type is allowlisted so callers cannot dump arbitrary node types.
+   * Hits are mapped to path/title/type instead of p.hits=full property bags.
+   */
   async searchContent(
     params: Record<string, unknown>
-  ): Promise<SuccessEnvelope<{ results: unknown[]; total?: unknown; more: boolean }>> {
+  ): Promise<SuccessEnvelope<{ results: QueryHit[]; total?: unknown; more: boolean }>> {
     const query: Record<string, string | number | boolean> = {};
     for (const [key, value] of Object.entries(params)) {
       if (!ALLOWED_PREDICATES.has(key)) {
@@ -57,10 +69,18 @@ export class SearchOperations {
     if (!query.type) {
       query.type = 'cq:Page';
     }
+    const type = String(query.type);
+    if (!this.config.aem.allowedQueryTypes.includes(type)) {
+      throw new AemError({
+        code: AEM_ERROR_CODES.POLICY_DENIED,
+        message: `QueryBuilder type '${type}' is not allowed`,
+        statusCode: 400
+      });
+    }
     const data = asRecord(await this.client.get('/bin/querybuilder.json', query));
-    const results = Array.isArray(data.hits) ? data.hits : [];
+    const hits = Array.isArray(data.hits) ? data.hits : [];
     return ok('searchContent', {
-      results,
+      results: hits.map(mapQueryHit),
       total: data.total,
       more: Boolean(data.more)
     });
@@ -70,7 +90,7 @@ export class SearchOperations {
     searchTerm: string;
     basePath: string;
     includeAlternateLocales?: boolean;
-  }): Promise<SuccessEnvelope<{ results: unknown[]; strategy: string }>> {
+  }): Promise<SuccessEnvelope<{ results: QueryHit[]; strategy: string }>> {
     const basePath = requirePath(input.basePath, this.config);
     const primary = await this.searchContent({
       path: basePath,

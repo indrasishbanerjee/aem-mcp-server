@@ -4,6 +4,7 @@ import axios, { AxiosInstance, AxiosError } from 'axios';
 import type { AppConfig } from '../config.js';
 import { AEM_ERROR_CODES, AemError, isAemError } from '../errors.js';
 import type { Logger } from '../logger.js';
+import { assertAemRequestPath } from '../security/paths.js';
 import { assertSafeSlingFieldName } from '../security/sling-fields.js';
 import { WriteSemaphore } from './semaphore.js';
 import { CircuitBreaker } from './circuit-breaker.js';
@@ -18,6 +19,10 @@ const PROTECTED_PROPERTIES = new Set([
   'sling:resourceType'
 ]);
 
+/**
+ * Author HTTP adapter. Every request path is pinned with assertAemRequestPath.
+ * Axios baseURL is not a security boundary: absolute URLs are disabled and redirects are not followed.
+ */
 export class AemHttpClient {
   private readonly http: AxiosInstance;
   private csrfToken?: string;
@@ -45,7 +50,9 @@ export class AemHttpClient {
         httpsAgent: new https.Agent({ keepAlive: true, maxSockets: 16 }),
         maxContentLength: config.aem.maxUploadBytes,
         maxBodyLength: config.aem.maxUploadBytes,
-        validateStatus: status => status < 400,
+        allowAbsoluteUrls: false,
+        maxRedirects: 0,
+        validateStatus: status => status >= 200 && status < 300,
         headers: {
           Accept: 'application/json, text/html;q=0.8, */*;q=0.5'
         }
@@ -56,9 +63,10 @@ export class AemHttpClient {
     path: string,
     params?: Record<string, string | number | boolean>
   ): Promise<T> {
+    const requestPath = assertAemRequestPath(path);
     this.breaker.assertClosed();
     try {
-      const response = await this.http.get<T>(path, { params });
+      const response = await this.http.get<T>(requestPath, { params });
       this.breaker.recordSuccess();
       return response.data;
     } catch (error) {
@@ -87,13 +95,14 @@ export class AemHttpClient {
     path: string,
     fields: Record<string, string>
   ): Promise<{ data: T; headers: Record<string, string>; status: number }> {
-    return this.mutating('POST', path, async token => {
+    const requestPath = assertAemRequestPath(path);
+    return this.mutating('POST', requestPath, async token => {
       const body = new URLSearchParams();
       body.set('_charset_', 'UTF-8');
       for (const [key, value] of Object.entries(fields)) {
         body.set(key, value);
       }
-      const response = await this.http.post<T>(path, body, {
+      const response = await this.http.post<T>(requestPath, body, {
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
           'CSRF-Token': token
@@ -108,8 +117,9 @@ export class AemHttpClient {
   }
 
   async postMultipart<T = unknown>(path: string, form: FormData): Promise<T> {
-    return this.mutating('POST', path, async token => {
-      const response = await this.http.post<T>(path, form, {
+    const requestPath = assertAemRequestPath(path);
+    return this.mutating('POST', requestPath, async token => {
+      const response = await this.http.post<T>(requestPath, form, {
         headers: {
           'CSRF-Token': token
         },
@@ -195,8 +205,8 @@ export class AemHttpClient {
       return this.csrfToken;
     }
     try {
-      const response = await this.http.get<unknown>('/libs/granite/csrf/token.json');
-      const token = extractCsrfToken(response.data);
+      const data = await this.get<unknown>('/libs/granite/csrf/token.json');
+      const token = extractCsrfToken(data);
       if (!token) {
         throw new AemError({
           code: AEM_ERROR_CODES.CSRF_FAILED,
@@ -275,6 +285,14 @@ export class AemHttpClient {
         message: 'AEM reported a conflict for this path',
         statusCode: 409,
         details: { method, path }
+      });
+    }
+    if (status !== undefined && status >= 300 && status < 400) {
+      return new AemError({
+        code: AEM_ERROR_CODES.SYSTEM_ERROR,
+        message: 'AEM returned a redirect; this client does not follow redirects',
+        statusCode: 502,
+        details: { method, path, status }
       });
     }
     if (status === 413) {

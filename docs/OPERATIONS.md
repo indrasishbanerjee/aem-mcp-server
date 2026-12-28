@@ -31,7 +31,9 @@ Production and staging refuse `admin` / `admin`. Rotate the password if it ever 
 
 Mutating calls fetch `GET /libs/granite/csrf/token.json` and send `CSRF-Token`. Only a 403 that looks like a Granite CSRF failure (response body or headers mention CSRF) is retried once with a fresh token. Ordinary ACL 403s are not retried. After a CSRF retry still fails, the process fails closed with `CSRF_FAILED`. There is no fallback that skips CSRF.
 
-## HTTP MCP (optional)
+## HTTP MCP (lab only)
+
+Stdio is the production transport and needs only AEM credentials. `HTTP_ENABLED` defaults to false.
 
 Stdio is enough for IDE clients:
 
@@ -51,7 +53,7 @@ Stdio is enough for IDE clients:
 }
 ```
 
-If you enable HTTP (`npm start`):
+If you enable HTTP for lab use (`HTTP_ENABLED=true npm start`):
 
 - Require `MCP_API_KEY` or `MCP_USERNAME` / `MCP_PASSWORD` in every environment, including development.
 - Put TLS and a reverse proxy in front of the process. Bind `HOST=127.0.0.1` unless the proxy is local.
@@ -78,7 +80,7 @@ curl -sS -H "X-API-Key: $MCP_API_KEY" -H "Content-Type: application/json" \
 ## Upgrade compatibility
 
 - Node 20 or 22 LTS only.
-- After upgrading AEM service packs, run contract tests (`npm test`) and, when Author is available, `AEM_INTEGRATION=1 npm test`.
+- After upgrading AEM service packs, run contract tests (`npm test`) and, when Author is available, `AEM_INTEGRATION=1 npm test`. Live tests stay skipped in CI unless Author is provided. Do not claim production-ready until that live gate is recorded in the capability matrix.
 - Do not enable quarantined tools without a proven OOTB HTTP contract on that service pack.
 
 ## Backup / restore
@@ -87,7 +89,7 @@ This process stores no JCR content. Backup Author as usual. Idempotency keys are
 
 ## Audit retention
 
-Structured logs include correlation id, tool name, risk, duration, and outcome. Credentials, cookies, binaries, and AEM error HTML are redacted. Retain according to your organization’s audit policy; the server does not ship a log warehouse.
+Every catalog tool call emits a `tool.audit` event with timestamp, request id, tool, risk, paths, outcome, duration, and AEM user. Credentials, cookies, binaries, and AEM error HTML are redacted. Stdio writes these events through the process logger. Retain according to your organization’s audit policy; the server does not ship a log warehouse.
 
 ## Incident containment
 

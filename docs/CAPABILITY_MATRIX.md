@@ -10,12 +10,12 @@ Legend: **enabled** = registered; **disabled** = quarantined; **bounded** = dept
 | --- | --- | --- | --- |
 | listPages | enabled | QueryBuilder `type=cq:Page`, `p.guessTotal` | Clamped limit; `p.nodedepth` is not treated as descendant search depth |
 | getPageProperties | enabled | `{page}/jcr:content.json` | Selected properties only |
-| getPageContent | enabled | `{page}.json` `? :depth=` | No `.infinity.json` |
-| getAllTextContent / getPageTextContent | enabled | bounded `.json` walk | Title/text/description only |
-| getPageImages | enabled | bounded `.json` walk | fileReference/src only |
-| createPage | enabled | `POST /bin/wcmcommand` `cmd=createPage` | Template must exist; naming sanitized |
-| deletePage | enabled | `POST /bin/wcmcommand` `cmd=deletePage` | Destructive |
-| activatePage / deactivatePage | enabled | `POST /bin/replicate.json` | Tree/deep activation rejected |
+| getPageContent | enabled | `{page}.{n}.json` | No `.infinity.json`; AEM 6.5 ignores `?:depth=` |
+| getAllTextContent / getPageTextContent | enabled | bounded `{page}.{n}.json` walk | Title/text/description only; walks `jcr:content` |
+| getPageImages | enabled | `{page}.{maxDepth}.json` walk | fileReference/src only; walks nested `jcr:content` |
+| createPage | enabled | `POST /bin/wcmcommand` `cmd=createPage` | Template must exist; naming sanitized; requires `AEM_ALLOW_WRITES` |
+| deletePage | enabled | `POST /bin/wcmcommand` `cmd=deletePage` | Destructive; requires `AEM_ALLOW_DESTRUCTIVE` and `confirmPath` |
+| activatePage / deactivatePage | enabled | `POST /bin/replicate.json` | Tree/deep activation rejected; requires `AEM_ALLOW_REPLICATION` |
 | unpublishContent | enabled | per-path deactivate | `unpublishTree` rejected |
 
 ## Components
@@ -37,17 +37,17 @@ Legend: **enabled** = registered; **disabled** = quarantined; **bounded** = dept
 | uploadAsset | enabled | `{parent}.createasset.html` multipart | Base64 decode; size/name/MIME limits; no `/api/assets` |
 | updateAsset | enabled | Sling POST metadata | Binary replace not supported |
 | deleteAsset | enabled | Sling POST delete | Destructive |
-| getAssetMetadata | enabled | `{asset}/jcr:content/metadata.json` | Metadata only |
+| getAssetMetadata | enabled | `{asset}/jcr:content/metadata.json` | Metadata only; path must be under `AEM_ASSETS_ROOT` |
 
 ## Search and discovery
 
 | Tool | Status | AEM contract | Bounds / notes |
 | --- | --- | --- | --- |
-| searchContent | enabled | QueryBuilder | Predicate allowlist, path clamp, `p.guessTotal` |
+| searchContent | enabled | QueryBuilder | Predicate and type allowlists, path clamp, mapped hits, `p.guessTotal` |
 | enhancedPageSearch | enabled | QueryBuilder fallbacks | No We.Retail hardcoding |
 | fetchSites / fetchLanguageMasters / fetchAvailableLocales | enabled | bounded `.json` children | Configured sites root |
-| listChildren | enabled | `:depth=1` | Direct children |
-| getTemplates / getTemplateStructure | enabled | `/conf` JSON | Bounded depth; Core Components / project types from config |
+| listChildren | enabled | `{path}.1.json` | Direct children |
+| getTemplates / getTemplateStructure | enabled | `{templatesRoot}` JSON | Built from configured sites/templates roots |
 | executeJCRQuery | disabled | — | Was not JCR-SQL2 |
 | getNodeContent | disabled | — | Unbounded JCR dump risk |
 
@@ -55,13 +55,13 @@ Legend: **enabled** = registered; **disabled** = quarantined; **bounded** = dept
 
 | Tool | Status | AEM contract | Bounds / notes |
 | --- | --- | --- | --- |
-| startWorkflow | enabled | `POST /etc/workflow/instances` form `model`, `payloadType=JCR_PATH`, `payload` | Payload path must be allowed |
+| startWorkflow | enabled | `POST /etc/workflow/instances` form `model`, `payloadType=JCR_PATH`, `payload`, optional `startComment` | Payload path must be allowed |
 | getStatus / listActiveWorkflows | enabled | instance JSON / QueryBuilder | RUNNING filter |
 | cancel / suspend / resume | enabled | POST `state=` on instance | Instance path sanitized |
 | getWorkflowModels | enabled | `/var`, `/conf`, `/etc` model roots | Best-effort list |
 | completeWorkflowStep | disabled | — | Inbox work-item IDs not proven |
-| getVersionHistory | enabled | `{path}.versionhistory.json` | Bounded depth |
-| createVersion / restoreVersion | enabled | `/bin/wcmcommand` | No fabricated version IDs |
+| getVersionHistory | enabled | `GET /bin/wcm/versions.json?path=` | Path must be allowed |
+| createVersion / restoreVersion | enabled | `/bin/wcmcommand` | `versionName` is a JCR-safe token; restore requires `confirmPath` |
 | deleteVersion / compareVersions | disabled | — | No documented public servlet used here |
 
 ## Intentionally unavailable
@@ -76,8 +76,8 @@ Legend: **enabled** = registered; **disabled** = quarantined; **bounded** = dept
 
 | Transport | Status | Auth |
 | --- | --- | --- |
-| MCP stdio | primary | AEM technical user in process env |
-| MCP Streamable HTTP `POST /mcp` | optional | API key or HTTP Basic |
-| REST `POST /api/methods/:name` | optional convenience | Same as HTTP MCP; not a substitute for MCP |
+| MCP stdio | primary production transport | AEM technical user in process env |
+| MCP Streamable HTTP `POST /mcp` | lab-only, default off | API key or HTTP Basic |
+| REST `POST /api/methods/:name` | lab-only convenience | Same as HTTP MCP; not a substitute for MCP |
 | Custom JSON-RPC masquerading as MCP | removed | — |
 | OAuth / bearer resource server | out of scope | — |

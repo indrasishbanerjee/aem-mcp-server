@@ -12,10 +12,15 @@ async function main(): Promise<void> {
   const config = loadConfig();
   const logger = new Logger(config.logging);
   const aem = new AemConnector(config, logger);
-  const server = createMcpServer(config, aem);
+  const server = createMcpServer(config, aem, logger);
   const transport = new StdioServerTransport();
   await server.connect(transport);
-  logger.info('AEM MCP stdio server started');
+  logger.info('AEM MCP stdio server started', {
+    aemHost: config.aem.host,
+    writes: config.aem.allowWrites,
+    replication: config.aem.allowReplication,
+    destructive: config.aem.allowDestructive
+  });
 
   const shutdown = async (): Promise<void> => {
     await server.close();
